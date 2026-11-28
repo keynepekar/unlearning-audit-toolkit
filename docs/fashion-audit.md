@@ -29,4 +29,17 @@ unlearning-audit verify fashion-run/seed-42/metrics.json fashion-run/seed-42/los
 unlearning-audit study fashion-run/seed-*/metrics.json --format html --output fashion-study.html
 ```
 
+In PowerShell, pass the six paths from `Get-ChildItem` because native programs receive the wildcard literally.
+
+```powershell
+$metricsPaths = @(Get-ChildItem -Path 'fashion-run/seed-*/metrics.json' | Select-Object -ExpandProperty FullName)
+unlearning-audit study @metricsPaths --format html --output fashion-study.html
+```
+
 For a CPU smoke run, pass `--device cpu --seeds 1`. Numeric results can vary across hardware and software stacks. The release archive contains aggregate audit results for all six seeds. [Reproducibility notes](https://docs.pytorch.org/docs/stable/notes/randomness.html)
+
+## Separate calibration and utility partitions
+
+Use `--partition-test --split-seed 20261126` to select another training subset and split the official test set by class into 5,000 audit holdout rows, 3,000 calibration rows and 2,000 utility rows. The summary includes class-level accuracy and mean loss on the utility partition, and calibrated operating points at target FPRs of 0.1%, 1% and 10%. The audit exports the paired loss gaps as well. The split specifies disjoint row IDs. Related images and repeats across splits can still be dependent. The example reports observed counts at each target.
+
+In a follow-up with split seeds 20261126 and 20261127 and training seeds 42–44 per split, fine-tune minus retrain AUC ranged from +0.0182 to +0.0255. All six paired intervals were above zero. Fine-tune utility accuracy ranged from 85.95% to 87.80%, and retraining ranged from 86.30% to 87.05%. The largest observed class-level deficit was 19 percentage points on class 4 in split 20261126, training seed 42, with 200 utility examples in that class. These class-level comparisons are descriptive. At the 0.1% and 1% calibration caps, the candidate used the all-negative rule in all six runs. These operating points were uninformative for discrimination in this experiment. The two training splits share the source dataset and can overlap.

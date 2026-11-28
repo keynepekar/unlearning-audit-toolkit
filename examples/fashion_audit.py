@@ -21,6 +21,7 @@ from unlearning_audit.metrics import compare_losses
 from unlearning_audit.validation import load_losses
 
 BATCH = 256
+DEFAULT_SPLIT_SEED = 20261125
 FILES = {
     "train-images-idx3-ubyte.gz": ("8d4fb7e6c68d591d4c3dfef9ec88bf0d", (60000, 28, 28), 2051),
     "train-labels-idx1-ubyte.gz": ("25c81989df183df01b3e8a0aad5dffbe", (60000,), 2049),
@@ -44,12 +45,22 @@ def read_fashion(directory):
     return np.concatenate((train_images, test_images)), np.concatenate((train_labels, test_labels))
 
 
-def split_rows(labels):
-    rng = np.random.default_rng(20261125)
+def split_rows(labels, seed=DEFAULT_SPLIT_SEED):
+    rng = np.random.default_rng(seed)
     by_class = [rng.choice(np.flatnonzero(labels[:60000] == label), 500, replace=False) for label in range(10)]
     forget = np.sort(np.concatenate([rows[:100] for rows in by_class]))
     retain = np.sort(np.concatenate([rows[100:] for rows in by_class]))
     return retain, forget, np.arange(60000, 70000)
+
+
+def partition_test(labels, test_rows, seed):
+    rng = np.random.default_rng(seed)
+    classes = [rng.permutation(test_rows[labels[test_rows] == label]) for label in range(10)]
+    return {
+        "holdout": np.sort(np.concatenate([rows[:500] for rows in classes])),
+        "calibration": np.sort(np.concatenate([rows[500:800] for rows in classes])),
+        "utility": np.sort(np.concatenate([rows[800:] for rows in classes])),
+    }
 
 
 def train(images, labels, rows, seed, epochs, model=None):
@@ -81,34 +92,60 @@ def score(model, images, labels, rows):
         expected = labels[batch]
         losses.append(F.cross_entropy(logits, expected, reduction="none"))
         correct.append(logits.argmax(1) == expected)
-    return torch.cat(losses).cpu().tolist(), torch.cat(correct).float().mean().item()
+    return torch.cat(losses).cpu().numpy(), torch.cat(correct).cpu().numpy()
 
 
-def write_run(folder, models, images, labels, cohorts, seed):
+def write_run(folder, models, images, labels, class_labels, cohorts, seed, split_seed):
     folder.mkdir()
+    partitioned = "calibration" in cohorts
+    descriptions = {"forget": "1,000 stratified official training rows",
+                    "holdout": f"{len(cohorts['holdout']):,} official test rows"}
+    provenance = {"Dataset": "Zalando Research Fashion-MNIST", "Protocol": "fashion-cnn-control-v1",
+                  "Training seed": str(seed)}
+    if partitioned:
+        descriptions.update(calibration="3,000 separate official test rows",
+                            utility="2,000 separate official test rows")
+        provenance["Protocol"] = "fashion-cnn-partitioned-v1"
+    if partitioned or split_seed != DEFAULT_SPLIT_SEED:
+        provenance["Split seed"] = str(split_seed)
     manifest = Manifest.from_dict({
         "schema_version": 1, "title": "Fashion-MNIST retain-only audit",
         "loss_definition": "Float32 categorical cross-entropy from logits",
         "models": {role: role for role in models},
-        "cohorts": {"forget": "1,000 stratified official training rows", "holdout": "10,000 official test rows"},
-        "provenance": {"Dataset": "Zalando Research Fashion-MNIST", "Protocol": "fashion-cnn-control-v1",
-                       "Training seed": str(seed)},
+        "cohorts": descriptions,
+        "provenance": provenance,
     })
     accuracy = {}
+    utility_by_class = {}
     losses_path = folder / "losses.csv"
     with losses_path.open("x", encoding="utf-8", newline="") as stream:
         writer = csv.writer(stream, lineterminator="\n")
         writer.writerow(("sample_id", "cohort", "model", "loss"))
         for role, model in models.items():
             for cohort, rows in cohorts.items():
-                losses, accuracy[f"{role}_{cohort}"] = score(model, images, labels, rows)
+                losses, correct = score(model, images, labels, rows)
+                accuracy[f"{role}_{cohort}"] = float(correct.mean())
+                if cohort == "utility":
+                    utility_by_class[role] = {}
+                    for label in range(10):
+                        mask = class_labels[rows] == label
+                        utility_by_class[role][str(label)] = {
+                            "count": int(mask.sum()), "accuracy": float(correct[mask].mean()),
+                            "mean_loss": float(losses[mask].mean(dtype=np.float64)),
+                        }
                 writer.writerows((f"fashion-{row:05d}", cohort, role, loss)
-                                 for row, loss in zip(rows, losses, strict=True))
+                                 for row, loss in zip(rows, losses.tolist(), strict=True))
     (folder / "manifest.json").write_text(json.dumps(manifest.as_dict(), indent=2) + "\n", encoding="utf-8")
-    metrics = compare_losses(load_losses(losses_path), manifest, include_fingerprints=True)
+    targets = (0.001, 0.01, 0.10) if partitioned else (0.01, 0.10)
+    metrics = compare_losses(load_losses(losses_path), manifest, include_fingerprints=True,
+                             include_loss_gaps=partitioned, targets=targets)
     (folder / "metrics.json").write_text(json.dumps(metrics, indent=2) + "\n", encoding="utf-8")
     auc = {role: model["auc"] for role, model in metrics["models"].items()}
-    return {"seed": seed, "auc": auc, "deltas": metrics["auc_deltas"], "accuracy": accuracy}
+    result = {"seed": seed, "auc": auc, "deltas": metrics["auc_deltas"], "accuracy": accuracy}
+    if partitioned:
+        result["utility_by_class"] = utility_by_class
+        result["calibrated_points"] = {role: metrics["models"][role]["calibrated_points"] for role in models}
+    return result
 
 
 def main():
@@ -117,18 +154,26 @@ def main():
     parser.add_argument("output", type=Path)
     parser.add_argument("--device", choices=("cpu", "cuda"), default="cuda")
     parser.add_argument("--seeds", type=int, default=6)
+    parser.add_argument("--split-seed", type=int, default=DEFAULT_SPLIT_SEED)
+    parser.add_argument("--partition-test", action="store_true",
+                        help="use separate calibration, holdout and utility test rows")
     if (args := parser.parse_args()).seeds < 1:
         parser.error("--seeds must be positive")
+    if args.split_seed < 0:
+        parser.error("--split-seed must be non-negative")
     if args.device == "cuda" and not torch.cuda.is_available():
         parser.error("CUDA unavailable")
     os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
     torch.use_deterministic_algorithms(True)
     torch.set_num_threads(1)
-    pixels, labels = read_fashion(args.dataset)
-    retain, forget, holdout = split_rows(labels)
+    pixels, class_labels = read_fashion(args.dataset)
+    retain, forget, holdout = split_rows(class_labels, args.split_seed)
+    cohorts = {"forget": forget, "holdout": holdout}
+    if args.partition_test:
+        cohorts.update(partition_test(class_labels, holdout, args.split_seed))
     training = np.sort(np.concatenate((retain, forget)))
     images = torch.as_tensor(pixels[:, None]).to(device=args.device, dtype=torch.float32).div_(255)
-    labels = torch.as_tensor(labels).to(device=args.device, dtype=torch.long)
+    labels = torch.as_tensor(class_labels).to(device=args.device, dtype=torch.long)
     args.output.mkdir()
     runs = []
     started = perf_counter()
@@ -137,11 +182,12 @@ def main():
         reference = train(images, labels, retain, seed, 30)
         candidate = train(images, labels, retain, seed + 20000, 10, deepcopy(before))
         run = write_run(args.output / f"seed-{seed}", {"before": before, "candidate": candidate,
-                        "reference": reference}, images, labels, {"forget": forget, "holdout": holdout}, seed)
+                        "reference": reference}, images, labels, class_labels, cohorts, seed, args.split_seed)
         runs.append(run)
         print(f"Seed {seed}: {run['auc']}", flush=True)
     summary = {"device": args.device, "torch": torch.__version__, "numpy": np.__version__,
-               "seconds": perf_counter() - started, "runs": runs}
+               "seconds": perf_counter() - started, "split_seed": args.split_seed,
+               "cohort_sizes": {cohort: len(rows) for cohort, rows in cohorts.items()}, "runs": runs}
     if args.device == "cuda":
         summary.update(gpu=torch.cuda.get_device_name(), cuda=torch.version.cuda,
                        peak_allocated_bytes=torch.cuda.max_memory_allocated())
