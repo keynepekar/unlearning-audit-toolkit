@@ -9,10 +9,11 @@ from .validation import LossExport
 
 SCHEME = "unlearning-audit-sha256-v1"
 DIGEST_FIELDS = ("split_sha256", "losses_sha256", "manifest_sha256")
+_ENCODE_RECORD = json.JSONEncoder(ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode
 
 
 def _json_record(value: object) -> bytes:
-    return (json.dumps(value, ensure_ascii=True, sort_keys=True, separators=(",", ":")) + "\n").encode("ascii")
+    return (_ENCODE_RECORD(value) + "\n").encode("ascii")
 
 
 def fingerprint_inputs(export: LossExport, manifest: Manifest) -> dict[str, str]:
