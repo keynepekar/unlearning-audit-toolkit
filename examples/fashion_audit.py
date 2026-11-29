@@ -83,14 +83,25 @@ def train(images, labels, rows, seed, epochs, model=None):
     return model
 
 
+def stable_cross_entropy(logits, expected):
+    """Preserve small losses by adding the true-class contribution in log space."""
+    scores = logits.to(dtype=torch.float64)
+    targets = expected[:, None]
+    margins = scores - scores.gather(1, targets)
+    margins.scatter_(1, targets, -torch.inf)
+    other = torch.logsumexp(margins, dim=1)
+    return torch.logaddexp(torch.zeros_like(other), other)
+
+
 @torch.inference_mode()
-def score(model, images, labels, rows):
+def score(model, images, labels, rows, *, stable):
     model.eval()
     losses, correct = [], []
     for batch in torch.as_tensor(rows, device=images.device).split(BATCH):
         logits = model(images[batch])
         expected = labels[batch]
-        losses.append(F.cross_entropy(logits, expected, reduction="none"))
+        loss = stable_cross_entropy(logits, expected) if stable else F.cross_entropy(logits, expected, reduction="none")
+        losses.append(loss)
         correct.append(logits.argmax(1) == expected)
     return torch.cat(losses).cpu().numpy(), torch.cat(correct).cpu().numpy()
 
@@ -98,6 +109,7 @@ def score(model, images, labels, rows):
 def write_run(folder, models, images, labels, class_labels, cohorts, seed, split_seed):
     folder.mkdir()
     partitioned = "calibration" in cohorts
+    loss_definition = "Float32 categorical cross-entropy from logits"
     descriptions = {"forget": "1,000 stratified official training rows",
                     "holdout": f"{len(cohorts['holdout']):,} official test rows"}
     provenance = {"Dataset": "Zalando Research Fashion-MNIST", "Protocol": "fashion-cnn-control-v1",
@@ -105,12 +117,13 @@ def write_run(folder, models, images, labels, class_labels, cohorts, seed, split
     if partitioned:
         descriptions.update(calibration="3,000 separate official test rows",
                             utility="2,000 separate official test rows")
-        provenance["Protocol"] = "fashion-cnn-partitioned-v1"
+        provenance["Protocol"] = "fashion-cnn-partitioned-v2"
+        loss_definition = "Float64 categorical cross-entropy from float32 logits, evaluated with logaddexp"
     if partitioned or split_seed != DEFAULT_SPLIT_SEED:
         provenance["Split seed"] = str(split_seed)
     manifest = Manifest.from_dict({
         "schema_version": 1, "title": "Fashion-MNIST retain-only audit",
-        "loss_definition": "Float32 categorical cross-entropy from logits",
+        "loss_definition": loss_definition,
         "models": {role: role for role in models},
         "cohorts": descriptions,
         "provenance": provenance,
@@ -123,7 +136,7 @@ def write_run(folder, models, images, labels, class_labels, cohorts, seed, split
         writer.writerow(("sample_id", "cohort", "model", "loss"))
         for role, model in models.items():
             for cohort, rows in cohorts.items():
-                losses, correct = score(model, images, labels, rows)
+                losses, correct = score(model, images, labels, rows, stable=partitioned)
                 accuracy[f"{role}_{cohort}"] = float(correct.mean())
                 if cohort == "utility":
                     utility_by_class[role] = {}

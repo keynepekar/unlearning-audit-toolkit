@@ -30,11 +30,11 @@ Open `report.html` in a browser. For downstream analysis, run `unlearning-audit 
 
 ### Install the release wheel
 
-Download the `.whl` file from the [v0.8.0 release](https://github.com/keynepekar/unlearning-audit-toolkit/releases/tag/v0.8.0). Verify its build provenance with the GitHub CLI before installing.
+Download the `.whl` file from the [v0.9.0 release](https://github.com/keynepekar/unlearning-audit-toolkit/releases/tag/v0.9.0). Verify its build provenance with the GitHub CLI before installing.
 
 ```sh
-gh attestation verify unlearning_audit_toolkit-0.8.0-py3-none-any.whl --repo keynepekar/unlearning-audit-toolkit --source-ref refs/tags/v0.8.0
-python -m pip install --no-index --no-deps unlearning_audit_toolkit-0.8.0-py3-none-any.whl
+gh attestation verify unlearning_audit_toolkit-0.9.0-py3-none-any.whl --repo keynepekar/unlearning-audit-toolkit --source-ref refs/tags/v0.9.0
+python -m pip install --no-index --no-deps unlearning_audit_toolkit-0.9.0-py3-none-any.whl
 ```
 
 ## Reproduce the screenshot

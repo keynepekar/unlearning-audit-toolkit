@@ -36,10 +36,19 @@ $metricsPaths = @(Get-ChildItem -Path 'fashion-run/seed-*/metrics.json' | Select
 unlearning-audit study @metricsPaths --format html --output fashion-study.html
 ```
 
-For a CPU smoke run, pass `--device cpu --seeds 1`. Numeric results can vary across hardware and software stacks. The release archive contains aggregate audit results for all six seeds. [Reproducibility notes](https://docs.pytorch.org/docs/stable/notes/randomness.html)
+For a CPU smoke run, pass `--device cpu --seeds 1`. Numeric results can vary across hardware and software stacks. The [v0.8.0 archive](https://github.com/keynepekar/unlearning-audit-toolkit/releases/tag/v0.8.0) contains the aggregate results of the original fixed-split protocol. [Reproducibility notes](https://docs.pytorch.org/docs/stable/notes/randomness.html)
 
 ## Separate calibration and utility partitions
 
 Use `--partition-test --split-seed 20261126` to select another training subset and split the official test set by class into 5,000 audit holdout rows, 3,000 calibration rows and 2,000 utility rows. The summary includes class-level accuracy and mean loss on the utility partition, and calibrated operating points at target FPRs of 0.1%, 1% and 10%. The audit exports the paired loss gaps as well. The split specifies disjoint row IDs. Related images and repeats across splits can still be dependent. The example reports observed counts at each target.
 
-In a follow-up with split seeds 20261126 and 20261127 and training seeds 42–44 per split, fine-tune minus retrain AUC ranged from +0.0182 to +0.0255. All six paired intervals were above zero. Fine-tune utility accuracy ranged from 85.95% to 87.80%, and retraining ranged from 86.30% to 87.05%. The largest observed class-level deficit was 19 percentage points on class 4 in split 20261126, training seed 42, with 200 utility examples in that class. These class-level comparisons are descriptive. At the 0.1% and 1% calibration caps, the candidate used the all-negative rule in all six runs. These operating points were uninformative for discrimination in this experiment. The two training splits share the source dataset and can overlap.
+The partitioned protocol computes cross-entropy from the float32 logits in float64. It subtracts the true-class logit and computes the log-sum-exp of the other classes. It adds the true-class contribution with `logaddexp`, retaining small losses when the true class dominates. The fixed-split protocol above keeps its original float32 scorer. [PyTorch logsumexp](https://docs.pytorch.org/docs/2.15/generated/torch.logsumexp.html) · [PyTorch logaddexp](https://docs.pytorch.org/docs/2.15/generated/torch.logaddexp.html)
+
+The follow-up used split seeds 20261126 and 20261127 and training seeds 42–44 per split. Candidate calibration losses had 149–330 exact zeros per run under the previous float32 scorer and zero under the revised scorer. All six runs could fit a numerical threshold at both low calibration caps. For the candidate, the 0.1% nominal cap gave 1–9 false positives out of 5,000 holdout rows (0.02%–0.18%) and 0–2 true positives out of 1,000 forget rows. The 1% cap gave 33–63 false positives and 5–12 true positives. These rates are descriptive. The calibration budget and the false-positive rate measured on the holdout are different quantities.
+
+Fine-tune minus retrain AUC ranged from +0.0182 to +0.0254, with all six paired intervals above zero. Fine-tune utility accuracy ranged from 85.95% to 87.80%, and retraining ranged from 86.30% to 87.05%. The largest observed class-level deficit was 19 percentage points on class 4 in one run, with 200 utility examples in that class. The two splits shared 444 training images and 2,508 holdout images. The estimates describe the fitted models and the designated cohorts.
+
+```sh
+python examples/fashion_audit.py fashion-data fashion-20261126 --device cuda --seeds 3 --split-seed 20261126 --partition-test
+python examples/fashion_audit.py fashion-data fashion-20261127 --device cuda --seeds 3 --split-seed 20261127 --partition-test
+```
