@@ -17,6 +17,10 @@ Choose the external collection and the original-data comparator before examining
 
 Score both collections with the same checkpoint, preprocessing and loss function. If a checkpoint must be recreated, check the archived losses on the original cohorts before using the frozen cutoff. For each fit, report false positives and denominators for both collections and the external-minus-original FPR in percentage points. This measures transfer to the chosen collection. Reusing that collection across fits gives a descriptive range over fits.
 
+### Replicate with a second architecture
+
+To check whether the pattern recurs across architectures, reuse the data partitions, seed list, retain-only update and evaluation protocol. A small plain CNN and the CIFAR ResNet-20 topology give two distinct model families at the same image resolution. Fit and calibrate each model separately, then freeze its own cutoff for all evaluations. Compare the signed subgroup and external-transfer gaps by matched partition, seed and model role. Report classification accuracy on the same cohorts, and state which training settings were shared. The results describe the architectures under that training schedule. [CIFAR ResNet design, section 4.2](https://arxiv.org/abs/1512.03385)
+
 ## Reproducible synthetic example
 
 This example uses generated scores and Python's standard library. It evaluates two cohorts of 1,000 non-members with the same calibration losses. Holdout B has lower losses to illustrate a transfer failure at a fixed cutoff. Run from a toolkit checkout or an environment with the toolkit installed.
