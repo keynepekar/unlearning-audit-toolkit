@@ -64,7 +64,7 @@ The [scoring replay](docs/scoring-provenance.md) reproduces the Digits loss CSV 
 
 Use [grouped AUC intervals](docs/methodology.md#grouped-observations) when several forget or holdout rows come from the same independent sampling unit. A [coverage simulation](docs/cluster-auc.md) compares resampling rows and whole groups.
 
-For independently calibrated thresholds, see [upper FPR bounds](docs/fpr-bounds.md). The [large audit benchmark](docs/large-audits.md) covers a million-row CSV and compact HTML rendering.
+For independently calibrated thresholds, see [threshold transfer across holdouts](docs/threshold-transfer.md) and [upper FPR bounds](docs/fpr-bounds.md). The [large audit benchmark](docs/large-audits.md) covers a million-row CSV and compact HTML rendering.
 
 For faster resampling, install `.[fast]` from the repository and pass `--bootstrap-backend numpy` to `compare` or `verify`. Both backends use the same draws and preserve the metrics JSON format. [Grouped benchmark and setup](docs/bootstrap-backend.md)
 
