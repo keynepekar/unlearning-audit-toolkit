@@ -63,6 +63,8 @@ Fingerprints establish consistency with a retained export. They do not authentic
 
 For a fixed-split study, create at least two comparisons with fingerprints. Put a distinct integer `Training seed` and a common `Protocol` in each manifest's `provenance`. Keep all other provenance fields, the loss definition, cohorts and FPR targets fixed. `study` rejects different split fingerprints, duplicate seeds and mismatched protocol metadata. The digits demo sets these fields automatically.
 
+With three or more seeds, an [anchored refit comparison](threshold-transfer.md#compare-with-variation-across-refits) can put candidate discrepancies in the context of variation between retained-data refits.
+
 The study reports individual run estimates, mean, sample standard deviation and observed range. Keep this dispersion separate from the paired bootstrap interval of an individual run. Training-seed runs reuse the same examples, and their range describes these fitted models on this split. It is not a confidence interval over data splits.
 
 In the six-seed digits example, the observed candidate-minus-original AUC range is −0.0080 to −0.0028. The candidate-minus-retrained range is +0.0089 to +0.0165. These are small changes in a comparison where the original model's AUC is already close to chance-level ranking. [Example study report](digits-study.png)

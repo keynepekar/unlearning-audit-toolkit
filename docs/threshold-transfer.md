@@ -11,6 +11,12 @@ An empirical false-positive rate (FPR) cap sets a threshold on calibration losse
 
 The toolkit's `compare` command accepts one holdout per comparison. To evaluate disjoint holdouts separately, reuse the same model scores, forget scores, calibration scores and cap in each comparison. The calibration rule selects the same threshold each time. See the [input contract](methodology.md#loss-export) for each comparison's CSV and manifest.
 
+### Separately collected holdouts
+
+Choose the external collection and the original-data comparator before examining their scores. Pin the external release, verify its files and check for duplicate content against the original train and evaluation data. Record any exclusions, and note whether the two collections share a source. For example, CIFAR-10.1 v6 is a separately selected, class-balanced test set drawn from the same Tiny Images source collection as CIFAR-10. [CIFAR-10.1 dataset and collection protocol](https://github.com/modestyachts/CIFAR-10.1)
+
+Score both collections with the same checkpoint, preprocessing and loss function. If a checkpoint must be recreated, check the archived losses on the original cohorts before using the frozen cutoff. For each fit, report false positives and denominators for both collections and the external-minus-original FPR in percentage points. This measures transfer to the chosen collection. Reusing that collection across fits gives a descriptive range over fits.
+
 ## Reproducible synthetic example
 
 This example uses generated scores and Python's standard library. It evaluates two cohorts of 1,000 non-members with the same calibration losses. Holdout B has lower losses to illustrate a transfer failure at a fixed cutoff. Run from a toolkit checkout or an environment with the toolkit installed.
@@ -39,3 +45,9 @@ for name, scores in (("A", holdout_a), ("B", holdout_b)):
 | 1.0% | 10/1,000 | 10/1,000 | 20/1,000 | 2/3 |
 
 The [upper FPR bound](fpr-bounds.md) estimates uncertainty for one fixed threshold in an independent and identically distributed holdout. It applies to the population represented by that holdout. An order-statistic calibration guarantee quantifies the probability of violating a population cap under a matched sampling design. See the original [Neyman–Pearson calibration procedure](https://pmc.ncbi.nlm.nih.gov/articles/PMC5804623/) for those assumptions.
+
+## Compare with variation across refits
+
+Use at least three training seeds on the same split. For each seed, anchor on its retained-data refit. Compare that anchor with the same-seed candidate and separately with each of the other refits. Compute each distance on the same example IDs. For instance, use the absolute difference in loss ROC AUC for the same forget and holdout pair, or the mean absolute per-example loss difference within each cohort. Keep score units and preprocessing fixed across models.
+
+Per anchor, report the candidate distance alongside the mean and range of the refit distances. Report the two metrics separately because score magnitudes and ranking can tell different stories. The anchors reuse examples and model fits, so the comparison is descriptive. Ribero, Schrab and Gretton give a related formal test for comparing model distributions. The anchored distances here are a simpler diagnostic. [Relative unlearning comparison](https://proceedings.mlr.press/v300/ribero26a.html)
