@@ -48,17 +48,18 @@ class SklearnExportTests(unittest.TestCase):
         class HalfPrecisionClassifier:
             classes_ = (0, 1)
 
+            def __init__(self, dtype):
+                self.dtype = dtype
+
             def predict_proba(self, features):
-                return np.broadcast_to(np.array([1, 0], dtype=np.float16), (len(features), 2))
+                return np.broadcast_to(np.array([1, 0], dtype=self.dtype), (len(features), 2))
 
-        classifier = HalfPrecisionClassifier()
-        models = {"first": classifier, "second": classifier}
         cohorts = {"forget": (["a"], [[1]], [1]), "holdout": (["b"], [[2]], [0])}
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "losses.csv"
-            export_losses(path, models, cohorts)
-            export = load_losses(path)
-
-        for losses in export.losses.values():
-            self.assertAlmostEqual(losses["forget"][0], -log(1e-15))
-            self.assertEqual(losses["holdout"], (0.0,))
+        for dtype in (np.dtype("<f2"), np.dtype(">f2")):
+            with self.subTest(dtype=dtype), tempfile.TemporaryDirectory() as directory:
+                classifier = HalfPrecisionClassifier(dtype)
+                path = Path(directory) / "losses.csv"
+                export_losses(path, {"first": classifier, "second": classifier}, cohorts)
+                for losses in load_losses(path).losses.values():
+                    self.assertAlmostEqual(losses["forget"][0], -log(1e-15))
+                    self.assertEqual(losses["holdout"], (0.0,))

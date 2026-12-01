@@ -55,7 +55,7 @@ def export_losses(path: Path, models: dict, cohorts: dict):
             except KeyError as error:
                 raise ValueError("target class is absent from a model") from error
             true_probabilities = probabilities[np.arange(len(y)), columns]
-            if true_probabilities.dtype == np.float16:
+            if np.issubdtype(true_probabilities.dtype, np.float16):
                 # The probability floor rounds to zero in float16.
                 true_probabilities = true_probabilities.astype(np.float64)
             loss = -np.log(np.maximum(true_probabilities, PROBABILITY_FLOOR))

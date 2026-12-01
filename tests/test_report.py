@@ -4,9 +4,11 @@ from copy import deepcopy
 from dataclasses import replace
 from io import StringIO
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from unlearning_audit.manifest import load_manifest
 from unlearning_audit.metrics import compare_losses
+from unlearning_audit.output import write_artifact
 from unlearning_audit.report import _display_roc, render_report, render_roc_csv, render_summary_csv, write_roc_csv
 from unlearning_audit.validation import load_losses
 
@@ -108,6 +110,19 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(len(rows), sum(len(model["roc"]) for model in self.metrics["models"].values()))
         self.assertEqual((rows[0]["fpr"], rows[0]["tpr"]), ("0.0", "0.0"))
         self.assertEqual((rows[-1]["fpr"], rows[-1]["tpr"]), ("1.0", "1.0"))
+
+    def test_failed_stream_keeps_the_previous_export(self):
+        def interrupt(stream):
+            stream.write("partial row\n")
+            raise OSError("write interrupted")
+
+        with TemporaryDirectory() as directory:
+            output = Path(directory) / "roc.csv"
+            output.write_bytes(b"previous export\n")
+            with self.assertRaisesRegex(OSError, "write interrupted"):
+                write_artifact(output, interrupt)
+            self.assertEqual(output.read_bytes(), b"previous export\n")
+            self.assertEqual(list(output.parent.iterdir()), [output])
 
     def test_dense_display_preserves_anchors_and_cell_boundaries(self):
         points = [[i, i] for i in range(1001)]
