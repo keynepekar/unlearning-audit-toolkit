@@ -240,7 +240,19 @@ def compare_losses(
     if iid_holdout and ("calibration" not in export.sample_ids or group_assignments is not None):
         raise ValueError("FPR bounds require a calibration cohort and an independent, ungrouped holdout")
     groups = align_groups(export, group_assignments) if group_assignments is not None else None
+    return _compare_aligned_losses(
+        export, manifest, targets=targets, repeats=repeats, seed=seed, groups=groups,
+        include_fingerprints=include_fingerprints, include_loss_gaps=include_loss_gaps,
+        iid_holdout=iid_holdout, bootstrap_backend=bootstrap_backend,
+    )
 
+
+def _compare_aligned_losses(
+    export: LossExport, manifest: Manifest, *, targets: tuple[float, ...], repeats: int, seed: int,
+    groups: GroupIndices | None, include_loss_gaps: bool, iid_holdout: bool, bootstrap_backend: str,
+    include_fingerprints: bool = False,
+) -> dict:
+    """Compute metrics after validating the configuration and aligning groups."""
     counts = export.counts
     targets = tuple(sorted(targets))
     vectors = {role: export.losses[manifest.models[role]] for role in ROLES}

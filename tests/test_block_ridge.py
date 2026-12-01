@@ -10,7 +10,7 @@ except ImportError:
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "examples"))
 if np is not None:
-    from block_ridge import BlockRidge, block_refit
+    from block_ridge import BlockRidge
 
 
 @unittest.skipIf(np is None, "demo dependencies are not installed")
@@ -26,18 +26,20 @@ class BlockRidgeTests(unittest.TestCase):
         expected = Ridge(alpha=0.1, fit_intercept=False, solver="svd").fit(x[keep], y[keep]).coef_
         for size in (1, 4, 100):
             with self.subTest(block_size=size):
-                actual, details = block_refit(x, y, removed, alpha=0.1, block_size=size)
+                model = BlockRidge(x, y, alpha=0.1, block_size=size)
+                actual, details = model.remove(removed)
                 np.testing.assert_allclose(actual, expected, atol=1e-11, rtol=1e-11)
                 self.assertGreater(details["touched_blocks"], 0)
 
     def test_empty_and_invalid_deletion(self):
         x = np.eye(2)
         y = np.array([1., 2.])
-        actual, _ = block_refit(x, y, [], alpha=1, block_size=1)
+        model = BlockRidge(x, y, alpha=1, block_size=1)
+        actual, _ = model.remove([])
         np.testing.assert_allclose(actual, y / 2)
         for removed in ([0, 0], [-1], [2], [0.5]):
             with self.subTest(removed=removed), self.assertRaises(ValueError):
-                block_refit(x, y, removed, alpha=1, block_size=1)
+                model.remove(removed)
 
     def test_sequential_removals_are_atomic_and_match_refit(self):
         rng = np.random.default_rng(24)

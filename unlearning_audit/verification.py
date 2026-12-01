@@ -3,7 +3,7 @@
 from .fingerprints import DIGEST_FIELDS, fingerprint_inputs
 from .groups import align_groups, group_digest
 from .manifest import Manifest
-from .metrics import compare_losses
+from .metrics import _compare_aligned_losses
 from .report import validate_metrics
 from .validation import LossExport
 
@@ -25,15 +25,15 @@ def verify_comparison(
     grouping = saved.get("grouping")
     if (grouping is None) != (group_assignments is None):
         raise ValueError("provide group assignments exactly when the saved audit used groups")
-    if group_assignments is not None:
-        if group_digest(export, align_groups(export, group_assignments)) != grouping["groups_sha256"]:
-            raise ValueError("input fingerprints differ: groups_sha256")
+    groups = align_groups(export, group_assignments) if group_assignments is not None else None
+    if groups is not None and group_digest(export, groups) != grouping["groups_sha256"]:
+        raise ValueError("input fingerprints differ: groups_sha256")
 
     targets = tuple(point["target_fpr"] for point in saved["models"]["before"]["operating_points"])
-    replayed = compare_losses(
+    replayed = _compare_aligned_losses(
         export, manifest, targets=targets,
         include_loss_gaps="loss_gaps" in saved, **saved["bootstrap"],
-        group_assignments=group_assignments,
+        groups=groups,
         iid_holdout="holdout_fpr_bound" in saved,
         bootstrap_backend=bootstrap_backend,
     )
