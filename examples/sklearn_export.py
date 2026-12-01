@@ -54,7 +54,11 @@ def export_losses(path: Path, models: dict, cohorts: dict):
                 columns = [lookup[label] for label in y]
             except KeyError as error:
                 raise ValueError("target class is absent from a model") from error
-            loss = -np.log(np.maximum(probabilities[np.arange(len(y)), columns], PROBABILITY_FLOOR))
+            true_probabilities = probabilities[np.arange(len(y)), columns]
+            if true_probabilities.dtype == np.float16:
+                # The probability floor rounds to zero in float16.
+                true_probabilities = true_probabilities.astype(np.float64)
+            loss = -np.log(np.maximum(true_probabilities, PROBABILITY_FLOOR))
             output.extend((sample, cohort, model_name, value) for sample, value in zip(ids, loss, strict=True))
     with path.open("x", encoding="utf-8", newline="") as stream:
         writer = csv.writer(stream, lineterminator="\n")

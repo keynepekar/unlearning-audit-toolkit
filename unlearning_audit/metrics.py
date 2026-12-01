@@ -196,7 +196,10 @@ def paired_auc_intervals(
         try:
             from ._bootstrap_numpy import auc_draws as draw_aucs
         except ImportError as error:
-            raise ValueError("NumPy bootstrap requires the fast extra (pip install 'unlearning-audit-toolkit[fast]')") from error
+            raise ValueError(
+                "NumPy bootstrap requires the fast extra. Run python -m pip install '.[fast]' "
+                "from a repository checkout, or install the release wheel with [fast]."
+            ) from error
     ranks = {role: _loss_ranks(values["forget"], values["holdout"]) for role, values in vectors.items()}
     differences: dict[str, list[float]] = {name: [] for name in comparisons}
     for areas in draw_aucs(ranks, forget_n, holdout_n, repeats, seed, groups):

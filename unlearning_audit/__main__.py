@@ -3,13 +3,14 @@
 import argparse
 import csv
 import json
+from functools import partial
 from pathlib import Path
 
 from .groups import load_groups
 from .manifest import load_manifest
 from .metrics import compare_losses
 from .output import write_artifact
-from .report import load_metrics, render_report, render_roc_csv, render_summary_csv
+from .report import load_metrics, render_report, render_summary_csv, write_roc_csv
 from .study import study_csv, study_html, summarize_study
 from .validation import load_losses
 from .verification import verify_comparison
@@ -58,8 +59,13 @@ def main() -> int:
             print(f"Wrote study to {args.output}")
             return 0
         if args.command == "report":
-            render = {"html": render_report, "csv": render_summary_csv, "roc-csv": render_roc_csv}[args.format]
-            write_artifact(args.output, render(load_metrics(args.metrics_file)), inputs=(args.metrics_file,))
+            document = load_metrics(args.metrics_file)
+            if args.format == "roc-csv":
+                content = partial(write_roc_csv, document)
+            else:
+                render = {"html": render_report, "csv": render_summary_csv}[args.format]
+                content = render(document)
+            write_artifact(args.output, content, inputs=(args.metrics_file,))
             print(f"Wrote report to {args.output}")
             return 0
         export = load_losses(args.csv_file)
@@ -80,7 +86,7 @@ def main() -> int:
                 bootstrap_backend=args.bootstrap_backend,
             )
             write_artifact(
-                args.output, _json(result),
+                args.output, _json(result, compact=True),
                 inputs=tuple(path for path in (args.csv_file, args.manifest, args.groups) if path is not None),
             )
             print(f"Wrote metrics to {args.output}")
@@ -95,8 +101,9 @@ def main() -> int:
     return 0
 
 
-def _json(document: dict) -> str:
-    return json.dumps(document, indent=2, allow_nan=False) + "\n"
+def _json(document: dict, *, compact: bool = False) -> str:
+    options = {"separators": (",", ":")} if compact else {"indent": 2}
+    return json.dumps(document, allow_nan=False, **options) + "\n"
 
 
 if __name__ == "__main__":

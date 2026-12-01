@@ -14,11 +14,12 @@ Use Python 3.12 or later. From a clone of the repository, install the toolkit an
 ```sh
 python -m pip install .
 unlearning-audit validate examples/comparison.csv --manifest examples/manifest.json
-unlearning-audit compare examples/comparison.csv --manifest examples/manifest.json --output metrics.json
+unlearning-audit compare examples/comparison.csv --manifest examples/manifest.json --fingerprints --output metrics.json
 unlearning-audit report metrics.json --output report.html
+unlearning-audit verify metrics.json examples/comparison.csv --manifest examples/manifest.json
 ```
 
-Open `report.html` in a browser. For downstream analysis, run `unlearning-audit report metrics.json --format csv --output summary.csv`. The example uses hand-written losses so the expected AUCs can be checked by inspection.
+Open `report.html` in a browser. The example uses hand-written losses and gives AUCs of 1.0 for the original model and 0.5 for both the candidate and retrained models. For downstream analysis, run `unlearning-audit report metrics.json --format csv --output summary.csv`. For details on what replay checks and what fingerprints record, see the [verification guide](docs/methodology.md#verify-a-saved-audit).
 
 | Command | Input | Result |
 | --- | --- | --- |
@@ -30,12 +31,14 @@ Open `report.html` in a browser. For downstream analysis, run `unlearning-audit 
 
 ### Install the release wheel
 
-Download the `.whl` file from the [v0.9.0 release](https://github.com/keynepekar/unlearning-audit-toolkit/releases/tag/v0.9.0). Verify its build provenance with the GitHub CLI before installing.
+Download the `.whl` file from the [v0.9.1 release](https://github.com/keynepekar/unlearning-audit-toolkit/releases/tag/v0.9.1). Verify its build provenance with a version of the GitHub CLI that supports `gh attestation verify --source-ref`.
 
 ```sh
-gh attestation verify unlearning_audit_toolkit-0.9.0-py3-none-any.whl --repo keynepekar/unlearning-audit-toolkit --source-ref refs/tags/v0.9.0
-python -m pip install --no-index --no-deps unlearning_audit_toolkit-0.9.0-py3-none-any.whl
+gh attestation verify unlearning_audit_toolkit-0.9.1-py3-none-any.whl --repo keynepekar/unlearning-audit-toolkit --source-ref refs/tags/v0.9.1
+python -m pip install --no-index --no-deps unlearning_audit_toolkit-0.9.1-py3-none-any.whl
 ```
+
+For the optional NumPy backend, run `python -m pip install 'unlearning_audit_toolkit-0.9.1-py3-none-any.whl[fast]'` from the download directory.
 
 ## Reproduce the screenshot
 

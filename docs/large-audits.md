@@ -4,6 +4,8 @@ The bootstrap uses the same random draws for all three models. For mostly distin
 
 The offline HTML compacts dense ROC curves on the chart's display grid. It retains the first and last point in every occupied cell, plus the exact coordinates of reported descriptive and calibrated operating points. A straight segment between two retained points in one cell stays inside that cell. The JSON and ROC CSV retain every point.
 
+Starting with v0.9.1, `compare` writes compact JSON and `report --format roc-csv` streams rows to the temporary output file before replacing the destination. The JSON retains the same schema, and the CSV retains the same columns and row order. Reporting still loads and validates the full metrics document in memory.
+
 For large inputs with few distinct scores, ROC construction counts occurrences by score and walks the sorted distinct thresholds. The histogram probe stops after a batch brings a cohort above 4,096 distinct scores. Inputs with a wider score range use the general sort. Both paths keep all tied rows together and retain every ROC point.
 
 ## Measured comparison

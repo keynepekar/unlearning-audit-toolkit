@@ -50,4 +50,5 @@ class FprBoundTests(unittest.TestCase):
         self.assertEqual(float(rows[3]["fpr_upper_95"]), upper_fpr(0, 2))
         html = render_report(metrics)
         self.assertIn("95% upper FPR bound", html)
+        self.assertIn("threshold were selected independently of the holdout", html)
         self.assertIn("All-negative rule", html)

@@ -10,6 +10,7 @@ from io import StringIO
 from itertools import groupby
 from pathlib import Path
 from sys import float_info
+from typing import TextIO
 
 from .fingerprints import validate_fingerprints
 from .fpr_bounds import FPR_BOUND, calibrated_fpr_bound
@@ -311,7 +312,8 @@ def _calibration(result: dict) -> str:
         '<section class="panel"><h2>Calibrated operating points</h2>'
         '<p>Each threshold is selected using the separate calibration cohort. '
         'The observed holdout FPR can exceed the calibration cap.</p>'
-        + ('<p>Bounds assume independent, identically distributed holdout rows. Each bound is pointwise '
+        + ('<p>Bounds assume independent, identically distributed holdout rows and that the model and '
+           'threshold were selected independently of the holdout. Each bound is pointwise '
            'for its threshold and model. The all-negative rule has no numerical threshold.</p>'
            if "holdout_fpr_bound" in result else '')
         + _operating_table(result, calibrated=True)
@@ -490,12 +492,17 @@ def render_summary_csv(document: object) -> str:
 
 def render_roc_csv(document: object) -> str:
     """Export the complete ROC paths in an accessible, machine-readable table."""
-    result, _ = validate_metrics(document)
     stream = StringIO(newline="")
+    write_roc_csv(document, stream)
+    return stream.getvalue()
+
+
+def write_roc_csv(document: object, stream: TextIO) -> None:
+    """Validate the document and write every ROC point to a text stream."""
+    result, _ = validate_metrics(document)
     output = writer(stream, lineterminator="\n")
     output.writerow(("role", "false_positives", "holdout_count", "fpr", "true_positives", "forget_count", "tpr"))
     counts = result["counts"]
     for role in ROLES:
         for fp, tp in result["models"][role]["roc"]:
             output.writerow((role, fp, counts["holdout"], fp / counts["holdout"], tp, counts["forget"], tp / counts["forget"]))
-    return stream.getvalue()
