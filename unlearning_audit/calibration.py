@@ -2,6 +2,32 @@
 
 from bisect import bisect_right
 from itertools import groupby
+from math import isfinite
+
+
+def validate_targets(targets: tuple[float, ...]) -> None:
+    if not targets or any(not isfinite(target) or not 0 < target < 1 for target in targets):
+        raise ValueError("FPR targets must be strictly between 0 and 1")
+    if len(set(targets)) != len(targets):
+        raise ValueError("FPR targets must be distinct")
+
+
+def select_cutoffs(
+    calibration: tuple[float, ...], targets: tuple[float, ...],
+) -> list[tuple[int, float | None]]:
+    """Return each cap's calibration count and inclusive cutoff, or None for all-negative."""
+    thresholds = []
+    seen = 0
+    for loss, ties in groupby(sorted(calibration)):
+        seen += sum(1 for _ in ties)
+        thresholds.append((seen, loss))
+    size = len(calibration)
+    cutoffs = []
+    for target in targets:
+        # Compare in empirical rate space, including equality, as on the ROC.
+        eligible = bisect_right(thresholds, target, key=lambda point: point[0] / size)
+        cutoffs.append(thresholds[eligible - 1] if eligible else (0, None))
+    return cutoffs
 
 
 def calibrated_points(
@@ -17,25 +43,13 @@ def calibrated_points(
     """
     ordered_forget = sorted(forget)
     ordered_holdout = sorted(holdout)
-    thresholds = []
-    seen = 0
-    for loss, ties in groupby(sorted(calibration)):
-        seen += sum(1 for _ in ties)
-        thresholds.append((seen, loss))
-    calibration_counts = [count for count, _ in thresholds]
     results = []
-    for target in targets:
-        # Build the cutoff in empirical rate space to apply the same budget
-        # comparison as the descriptive operating points, including equality.
-        eligible = bisect_right(
-            calibration_counts, target, key=lambda count: count / len(calibration)
-        )
-        if eligible:
-            selected_count, threshold = thresholds[eligible - 1]
+    for target, (selected_count, threshold) in zip(targets, select_cutoffs(calibration, targets)):
+        if threshold is not None:
             true_positives = bisect_right(ordered_forget, threshold)
             false_positives = bisect_right(ordered_holdout, threshold)
         else:
-            selected_count = true_positives = false_positives = 0
+            true_positives = false_positives = 0
         results.append({
             "target_fpr": target,
             "calibration_false_positives": selected_count,

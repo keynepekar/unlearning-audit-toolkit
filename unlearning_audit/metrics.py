@@ -5,13 +5,13 @@ from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
 from itertools import accumulate, groupby, pairwise
-from math import floor, isfinite
+from math import floor
 from operator import add, itemgetter, mul
 from random import Random
 from statistics import mean
 from typing import NamedTuple
 
-from .calibration import calibrated_points
+from .calibration import calibrated_points, validate_targets
 from .fingerprints import fingerprint_inputs
 from .fpr_bounds import FPR_BOUND
 from .groups import GroupIndices, align_groups, group_digest
@@ -227,10 +227,7 @@ def compare_losses(
 ) -> dict:
     """Return an aggregate, JSON-compatible audit of three aligned model exports."""
     manifest.check_alignment(set(export.losses), set(export.sample_ids))
-    if not targets or any(not isfinite(target) or not 0 < target < 1 for target in targets):
-        raise ValueError("FPR targets must be strictly between 0 and 1")
-    if len(set(targets)) != len(targets):
-        raise ValueError("FPR targets must be distinct")
+    validate_targets(targets)
     if type(repeats) is not int or (repeats != 0 and not 200 <= repeats <= 10_000):
         raise ValueError("bootstrap repeats must be 0 or between 200 and 10000")
     if type(seed) is not int:
