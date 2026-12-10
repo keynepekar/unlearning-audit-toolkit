@@ -29,6 +29,9 @@ jobs:
           "$bin/unlearning-audit" compare examples/comparison.csv --manifest examples/manifest.json --groups examples/groups.csv --fingerprints --output metrics.json
           "$bin/unlearning-audit" verify metrics.json examples/comparison.csv --manifest examples/manifest.json --groups examples/groups.csv
           "$bin/unlearning-audit" report metrics.json --output report.html
+          "$bin/python" examples/threshold_transfer.py transfer-demo
+          "$bin/unlearning-audit" transfer transfer-demo/losses.csv --manifest transfer-demo/manifest.json --lots transfer-demo/lots.csv --reference-lot matched --output transfer-demo/results.json
+          "$bin/python" -c "import json; p = json.load(open('transfer-demo/results.json'))['models']['candidate']['points'][0]; assert p['threshold'] == 0.02; assert p['lots']['shifted']['false_positives'] == 40"
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: 'dist/*.whl'

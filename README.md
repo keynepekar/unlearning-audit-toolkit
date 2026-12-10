@@ -25,20 +25,21 @@ Open `report.html` in a browser. The example uses hand-written losses and gives 
 | --- | --- | --- |
 | `validate` | CSV and optional manifest | Cohort counts or a validation error |
 | `compare` | CSV, manifest and optional group assignments | JSON with ROC curves, operating points, paired AUC differences and optional utility loss |
+| `transfer` | CSV, manifest and named holdout lot assignments | JSON or CSV with frozen cutoffs, FPRs and differences from a reference lot |
 | `report` | Saved metrics JSON | Offline HTML, an operating-point summary, or the full ROC data as CSV |
 | `verify` | Fingerprinted metrics and the original audit inputs | Check that the inputs and replayed metrics match |
 | `study` | Fingerprinted metrics from repeated training runs | Compare AUC differences across seeds on one fixed split |
 
 ### Install the release wheel
 
-Download the `.whl` file from the [v0.9.2 release](https://github.com/keynepekar/unlearning-audit-toolkit/releases/tag/v0.9.2). Verify its build provenance with a version of the GitHub CLI that supports `gh attestation verify --source-ref`.
+Download the `.whl` file from the [v1.0.0 release](https://github.com/keynepekar/unlearning-audit-toolkit/releases/tag/v1.0.0). Verify its build provenance with a version of the GitHub CLI that supports `gh attestation verify --source-ref`.
 
 ```sh
-gh attestation verify unlearning_audit_toolkit-0.9.2-py3-none-any.whl --repo keynepekar/unlearning-audit-toolkit --source-ref refs/tags/v0.9.2
-python -m pip install --no-index --no-deps unlearning_audit_toolkit-0.9.2-py3-none-any.whl
+gh attestation verify unlearning_audit_toolkit-1.0.0-py3-none-any.whl --repo keynepekar/unlearning-audit-toolkit --source-ref refs/tags/v1.0.0
+python -m pip install --no-index --no-deps unlearning_audit_toolkit-1.0.0-py3-none-any.whl
 ```
 
-For the optional NumPy backend, run `python -m pip install 'unlearning_audit_toolkit-0.9.2-py3-none-any.whl[fast]'` from the download directory.
+For the optional NumPy backend, run `python -m pip install 'unlearning_audit_toolkit-1.0.0-py3-none-any.whl[fast]'` from the download directory.
 
 ## Reproduce the screenshot
 

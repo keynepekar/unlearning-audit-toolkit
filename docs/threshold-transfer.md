@@ -9,7 +9,15 @@ An empirical false-positive rate (FPR) cap sets a threshold on calibration losse
 3. Apply the same model-specific threshold to every holdout and subgroup. Record false positives and the denominator for each estimate, plus the count and denominator for flagged forget examples. Report a subgroup gap as high-group FPR minus low-group FPR in percentage points.
 4. Keep the per-fit results alongside the summary across training seeds. Shared evaluation rows and repeated evaluations of the same models make those measurements dependent. At low caps, one false positive changes a group rate by `1 / group_size`.
 
-The toolkit's `compare` command accepts one holdout per comparison. To evaluate disjoint holdouts separately, reuse the same model scores, forget scores, calibration scores and cap in each comparison. The calibration rule selects the same threshold each time. See the [input contract](methodology.md#loss-export) for each comparison's CSV and manifest.
+## Run the transfer audit
+
+Use the existing [loss CSV and manifest](methodology.md#loss-export). Put the union of the evaluation lots in the `holdout` cohort and include a separate `calibration` cohort. Supply a second CSV with the header `sample_id,lot` and one row per sample and lot membership. Provide at least two non-empty lots and choose a reference lot with `--reference-lot`. The default cap is 1%. Repeat `--fpr` to evaluate several caps in one run.
+
+Use a single sample ID namespace for all cohorts. Give the same observation the same ID wherever it appears, and namespace truly distinct collections if they reuse local indices. Whitespace at the ends of IDs and lot names is trimmed. Matching is case-sensitive. Within a lot, each sample contributes once. To compare overlapping lots, such as a full holdout and one of its quartiles, assign an ID to both names in the lot file and provide one holdout score per model and ID. The output gives the number of IDs shared by each lot and the reference lot. Overlapping lots share observations, so their FPRs are dependent.
+
+The validator checks that models contain the same IDs and cohorts, that each ID has a single cohort, that calibration rows are present, and that the lot file covers exactly the holdout IDs. It rejects repeated sample/lot pairs. The input can still contain duplicated content under different IDs, mislabeled membership, or losses obtained using different models or preprocessing. Confirm those properties from the data and scoring provenance.
+
+JSON records one cutoff per model and cap and one result per lot. Use `--format csv` for a flat table with one row per model, cap and lot. Predictions use `loss <= threshold`. An all-negative rule gives a JSON `null` or an empty CSV threshold. Rates and `fpr_delta` are fractions. Multiply a delta by 100 to express it in percentage points. The reference delta is zero by construction. The transfer result is descriptive and includes no transfer intervals. Use `compare`, `verify` and `report` for the existing single-holdout audit and its fingerprints and ROC outputs.
 
 ### Separately collected holdouts
 
@@ -23,30 +31,18 @@ To check whether the pattern recurs across architectures, reuse the data partiti
 
 ## Reproducible synthetic example
 
-This example uses generated scores and Python's standard library. It evaluates two cohorts of 1,000 non-members with the same calibration losses. Holdout B has lower losses to illustrate a transfer failure at a fixed cutoff. Run from a toolkit checkout or an environment with the toolkit installed.
+Run from the checkout with the toolkit installed. The generator creates two disjoint lots with different sizes and score ranges. Each model uses a different loss scale, so it has its own cutoff.
 
-```python
-from unlearning_audit.calibration import calibrated_points
-
-forget = (0.0002, 0.005, 0.02)
-calibration = tuple(i / 1000 for i in range(1, 1001))
-holdout_a = tuple((i + 0.5) / 1000 for i in range(1000))
-holdout_b = tuple(loss / 2 for loss in holdout_a)
-
-for name, scores in (("A", holdout_a), ("B", holdout_b)):
-    for point in calibrated_points(forget, scores, calibration, (0.001, 0.01)):
-        print(
-            f"{name} at {point['target_fpr']:.1%}: "
-            f"calibration {point['calibration_false_positives']}/{len(calibration)}, "
-            f"holdout {point['false_positives']}/{len(scores)}, "
-            f"forget {point['true_positives']}/{len(forget)}"
-        )
+```sh
+python examples/threshold_transfer.py transfer-demo
+unlearning-audit transfer transfer-demo/losses.csv --manifest transfer-demo/manifest.json --lots transfer-demo/lots.csv --reference-lot matched --fpr 0.001 --fpr 0.01 --output transfer-demo/results.json
+unlearning-audit transfer transfer-demo/losses.csv --manifest transfer-demo/manifest.json --lots transfer-demo/lots.csv --reference-lot matched --fpr 0.001 --fpr 0.01 --format csv --output transfer-demo/results.csv
 ```
 
-| Nominal cap | Calibration flags | Holdout A false positives | Holdout B false positives | Forget flags |
-| --- | ---: | ---: | ---: | ---: |
-| 0.1% | 1/1,000 | 1/1,000 | 2/1,000 | 1/3 |
-| 1.0% | 10/1,000 | 10/1,000 | 20/1,000 | 2/3 |
+| Cap | Calibration flags | Matched lot | Shifted lot | Shifted minus matched | Forget flags |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0.1% | 1/1,000 | 1/1,000 | 4/2,000 | +0.1 pp | 1/3 |
+| 1.0% | 10/1,000 | 10/1,000 | 40/2,000 | +1.0 pp | 2/3 |
 
 The [upper FPR bound](fpr-bounds.md) estimates uncertainty for one fixed threshold in an independent and identically distributed holdout. It applies to the population represented by that holdout. An order-statistic calibration guarantee quantifies the probability of violating a population cap under a matched sampling design. See the original [Neyman–Pearson calibration procedure](https://pmc.ncbi.nlm.nih.gov/articles/PMC5804623/) for those assumptions.
 
