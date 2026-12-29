@@ -63,6 +63,8 @@ Fingerprints establish consistency with a retained export. They do not authentic
 
 For a fixed-split study, create at least two comparisons with fingerprints. Put a distinct integer `Training seed` and a common `Protocol` in each manifest's `provenance`. Keep all other provenance fields, the loss definition, cohorts and FPR targets fixed. `study` rejects different split fingerprints, duplicate seeds and mismatched protocol metadata. The digits demo sets these fields automatically.
 
+Keep each model name in the same role across runs. For example, if `original` means `before` in one manifest, using it as `candidate` in another reverses the meaning of a comparison. The study rejects such conflicts even in nonconsecutive runs. Distinct checkpoint names such as `original-42` and `original-43` are allowed. The check uses names and cannot establish which weights produced a loss.
+
 With three or more seeds, an [anchored refit comparison](threshold-transfer.md#compare-with-variation-across-refits) can put candidate discrepancies in the context of variation between retained-data refits.
 
 The study reports individual run estimates, mean, sample standard deviation and observed range. Keep this dispersion separate from the paired bootstrap interval of an individual run. Training-seed runs reuse the same examples, and their range describes these fitted models on this split. It is not a confidence interval over data splits.
