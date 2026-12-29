@@ -29,6 +29,10 @@ The manifest is a JSON object with `schema_version` set to `1`. Give the experim
 
 Use `--fpr` once per requested target. Defaults are 0.01 and 0.10. The comparison defaults to 400 bootstrap repeats and seed 42. The output JSON retains counts, rates, curves and intervals. HTML and CSV consume that saved JSON independently of the original exports.
 
+### Reading small rates in the HTML report
+
+One false positive in 25,000 observations appears as 0.004% alongside the count. The table uses extra precision near zero and one. JSON and CSV retain the original rates. An **All-negative rule** label means that no numerical cutoff satisfied the calibration budget. The resulting zero flags are guaranteed by that decision. A numerical cutoff can also produce zero observed false positives on the holdout. Only the latter case supports an optional IID bound.
+
 ## Grouped observations
 
 For repeated measurements from the same person, document or other independent sampling unit, use `compare --groups groups.csv`. The UTF-8 file has a `sample_id,group_id` header and exactly one assignment for every forget and holdout sample. Include at least two groups per cohort. Group IDs must be distinct across the two cohorts. The command rejects an assignment that spans cohorts because independent resampling of the two cohorts would break that dependence. Group IDs and sample IDs are case-sensitive and trimmed.
