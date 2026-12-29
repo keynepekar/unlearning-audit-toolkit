@@ -88,6 +88,8 @@ The [CNN locality experiment](docs/cnn-locality.md) measures prediction and embe
 
 The [Fashion-MNIST experiment](docs/fashion-audit.md) measures a positive membership control and compares a retain-only fine-tune with retraining across six CUDA runs.
 
+The [CIFAR-10 CPU example](docs/cifar10-audit.md) compares a two-phase update with retraining, exports aligned losses and checks how cutoff conventions affect observed flags.
+
 The reusable [scikit-learn export example](examples/sklearn_export.py) converts fitted probability classifiers and labeled cohorts to the toolkit's CSV format. The digits demo uses it.
 
 See the [input contract and methodology](docs/methodology.md) for cohort definitions, metric interpretation, limitations and data attribution. Report files contain aggregate statistics. Keep per-example inputs in the audit environment.
