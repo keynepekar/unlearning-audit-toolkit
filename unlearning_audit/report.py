@@ -271,6 +271,17 @@ def _cards(result: dict, manifest: Manifest) -> str:
     )
 
 
+def _rate(value: float) -> str:
+    """Format observed percentages without turning rare events into endpoints."""
+    label = f"{value:.2%}"
+    if value > 0 and label == "0.00%":
+        return f"{100 * value:.3g}%"
+    if value < 1 and label == "100.00%":
+        precise = f"{100 * value:.6f}".rstrip("0").rstrip(".")
+        return f"{precise}%" if precise != "100" else "&gt;99.99%"
+    return label
+
+
 def _operating_table(result: dict, *, calibrated: bool = False) -> str:
     counts = result["counts"]
     rows = []
@@ -283,16 +294,17 @@ def _operating_table(result: dict, *, calibrated: bool = False) -> str:
             if calibrated:
                 events = point["calibration_false_positives"]
                 total = counts["calibration"]
-                calibration_cell = f"<td>{events / total:.2%} <small>({events}/{total})</small></td>"
+                rule = " All-negative rule" if events == 0 else ""
+                calibration_cell = f"<td>{_rate(events / total)} <small>({events}/{total}){rule}</small></td>"
             bound_cell = ""
             if show_bound:
                 bound = calibrated_fpr_bound(point, counts["holdout"])
-                label = f"{100 * bound:.3g}%" if bound is not None else "All-negative rule"
+                label = f"{100 * bound:.3g}%" if bound is not None else "N/A"
                 bound_cell = f"<td>{label}</td>"
             rows.append(
                 f'<tr><th scope="row">{LABELS[role]}</th><td>{point["target_fpr"]:.3g}</td>{calibration_cell}'
-                f'<td>{point["fpr"]:.2%} <small>({point["false_positives"]}/{counts["holdout"]})</small></td>{bound_cell}'
-                f'<td>{point["tpr"]:.2%} <small>({point["true_positives"]}/{counts["forget"]})</small></td></tr>'
+                f'<td>{_rate(point["fpr"])} <small>({point["false_positives"]}/{counts["holdout"]})</small></td>{bound_cell}'
+                f'<td>{_rate(point["tpr"])} <small>({point["true_positives"]}/{counts["forget"]})</small></td></tr>'
             )
     return (
         '<div class="table-wrap" tabindex="0" role="region" aria-label="Operating point data">'
@@ -311,10 +323,12 @@ def _calibration(result: dict) -> str:
     return (
         '<section class="panel"><h2>Calibrated operating points</h2>'
         '<p>Each threshold is selected using the separate calibration cohort. '
-        'The observed holdout FPR can exceed the calibration cap.</p>'
+        'The observed holdout FPR can exceed the calibration cap. '
+        'If no tied block fits, the all-negative rule has no numerical threshold '
+        'and flags no examples by design.</p>'
         + ('<p>Bounds assume independent, identically distributed holdout rows and that the model and '
            'threshold were selected independently of the holdout. Each bound is pointwise '
-           'for its threshold and model. The all-negative rule has no numerical threshold.</p>'
+           'for its threshold and model. N/A indicates that no cutoff was selected.</p>'
            if "holdout_fpr_bound" in result else '')
         + _operating_table(result, calibrated=True)
         + '</section>'

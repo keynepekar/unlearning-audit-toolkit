@@ -33,6 +33,52 @@ class ReportTests(unittest.TestCase):
         self.assertIn("ROC curves for the three models", html)
         self.assertIn("1.000", html)
 
+    def test_rare_rates_keep_their_meaning_in_html(self):
+        from unlearning_audit.report import _rate
+
+        for rate, expected in (
+            (0, "0.00%"), (1 / 25000, "0.004%"), (0.01, "1.00%"),
+            (24999 / 25000, "99.996%"), (1 - 1e-12, "&gt;99.99%"), (1, "100.00%"),
+        ):
+            with self.subTest(rate=rate):
+                self.assertEqual(_rate(rate), expected)
+
+    def test_small_nonzero_fpr_in_both_tables(self):
+        data = load_losses(EXAMPLES / "comparison.csv")
+        spec = load_manifest(EXAMPLES / "manifest.json")
+        ids = dict(data.sample_ids, holdout=tuple(map(str, range(25000))), calibration=("c1", "c2"))
+        losses = {
+            name: dict(rows, forget=(0.1, 0.15), holdout=(0.05,) + (0.9,) * 24999,
+                       calibration=(0.2, 0.4))
+            for name, rows in data.losses.items()
+        }
+        metrics = compare_losses(
+            replace(data, sample_ids=ids, losses=losses),
+            replace(spec, cohorts=dict(spec.cohorts, calibration="Independent examples")),
+            targets=(0.5,), repeats=0,
+        )
+        self.assertEqual(render_report(metrics).count("0.004% <small>(1/25000)"), 6)
+        rows = list(csv.DictReader(StringIO(render_summary_csv(metrics))))
+        self.assertTrue(all(float(row["fpr"]) == 1 / 25000 for row in rows))
+
+    def test_tied_calibration_fallback_with_and_without_bounds(self):
+        data = load_losses(EXAMPLES / "comparison.csv")
+        spec = load_manifest(EXAMPLES / "manifest.json")
+        data = replace(
+            data, sample_ids=dict(data.sample_ids, calibration=("a", "b", "c", "d")),
+            losses={name: dict(rows, calibration=(0.05, 0.05, 0.2, 0.4))
+                    for name, rows in data.losses.items()},
+        )
+        spec = replace(spec, cohorts=dict(spec.cohorts, calibration="Independent examples"))
+        for iid in (False, True):
+            with self.subTest(iid=iid):
+                metrics = compare_losses(data, spec, targets=(0.25, 0.5), repeats=0, iid_holdout=iid)
+                html = render_report(metrics)
+                # Only the first cap falls back. Both caps have zero holdout events.
+                self.assertEqual(html.count("All-negative rule"), 3)
+                self.assertIn("no numerical threshold", html)
+                self.assertEqual("95% upper FPR bound" in html, iid)
+
     def test_rejects_inconsistent_result(self):
         self.metrics["models"]["before"]["operating_points"][0]["fpr"] = 0.01
         with self.assertRaisesRegex(ValueError, "rates do not match counts"):
