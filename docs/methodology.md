@@ -11,7 +11,7 @@ Provide a UTF-8 CSV with `sample_id,cohort,model,loss` as its header. For each m
 | `calibration` | Optional second set of non-members used to set thresholds before looking at the audit cohorts. |
 | `utility` | Optional separate evaluation set for measuring mean loss. |
 
-Use distinct IDs across cohorts. The exporter must establish training-set membership, split independence and the absence of duplicates with different IDs. The validator checks the declarations and alignment in the submitted files.
+Use distinct IDs across cohorts. The exporter must establish training-set membership, split independence and the absence of duplicates with different IDs. The validator checks the declarations and alignment in the submitted files. For raw images, the optional [image overlap check](image-overlap.md) counts repeated pixels and conflicting labels before scoring.
 
 ## Manifest
 
@@ -28,6 +28,10 @@ The manifest is a JSON object with `schema_version` set to `1`. Give the experim
 - **Paired loss gaps.** With `compare --loss-gaps`, report the mean absolute difference between each model's loss and the reference loss on the same examples, separately by cohort. This keeps information about the magnitude of differences that ROC ranks discard. [Controlled ridge example](ridge-controls.md)
 
 Use `--fpr` once per requested target. Defaults are 0.01 and 0.10. The comparison defaults to 400 bootstrap repeats and seed 42. The output JSON retains counts, rates, curves and intervals. HTML and CSV consume that saved JSON independently of the original exports.
+
+### Reading small rates in the HTML report
+
+One false positive in 25,000 observations appears as 0.004% alongside the count. The table uses extra precision near zero and one. JSON and CSV retain the original rates. An **All-negative rule** label means that no numerical cutoff satisfied the calibration budget. The resulting zero flags are guaranteed by that decision. A numerical cutoff can also produce zero observed false positives on the holdout. Only the latter case supports an optional IID bound.
 
 ## Grouped observations
 
@@ -62,6 +66,8 @@ Fingerprints establish consistency with a retained export. They do not authentic
 ## Compare training repeats
 
 For a fixed-split study, create at least two comparisons with fingerprints. Put a distinct integer `Training seed` and a common `Protocol` in each manifest's `provenance`. Keep all other provenance fields, the loss definition, cohorts and FPR targets fixed. `study` rejects different split fingerprints, duplicate seeds and mismatched protocol metadata. The digits demo sets these fields automatically.
+
+Keep each model name in the same role across runs. For example, if `original` means `before` in one manifest, using it as `candidate` in another reverses the meaning of a comparison. The study rejects such conflicts even in nonconsecutive runs. Distinct checkpoint names such as `original-42` and `original-43` are allowed. The check uses names and cannot establish which weights produced a loss.
 
 With three or more seeds, an [anchored refit comparison](threshold-transfer.md#compare-with-variation-across-refits) can put candidate discrepancies in the context of variation between retained-data refits.
 

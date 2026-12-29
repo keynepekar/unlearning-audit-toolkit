@@ -11,12 +11,18 @@ EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 
 
 class StudyTests(unittest.TestCase):
-    def run_metrics(self, seed, protocol="test", fingerprints=True):
+    def run_metrics(self, seed, protocol="test", fingerprints=True, names=None):
         export = load_losses(EXAMPLES / "comparison.csv")
         manifest = replace(
             load_manifest(EXAMPLES / "manifest.json"),
             provenance={"Protocol": protocol, "Training seed": str(seed)},
         )
+        if names:
+            mapping = dict(zip(manifest.models, names, strict=True))
+            export = replace(export, losses={
+                mapping[role]: export.losses[name] for role, name in manifest.models.items()
+            })
+            manifest = replace(manifest, models=mapping)
         return compare_losses(export, manifest, repeats=0, include_fingerprints=fingerprints)
 
     def test_run_order_and_observed_spread(self):
@@ -34,6 +40,21 @@ class StudyTests(unittest.TestCase):
             summarize_study([self.run_metrics(2, fingerprints=False), self.run_metrics(5)])
         with self.assertRaisesRegex(ValueError, "duplicate training seed"):
             summarize_study([self.run_metrics(2), self.run_metrics(2)])
+
+    def test_role_swap_rejected_in_either_order(self):
+        first = self.run_metrics(1)
+        second = self.run_metrics(2, names=("updated", "initial", "retrained"))
+        for pair in ((first, second), (second, first)):
+            with self.assertRaisesRegex(ValueError, r"run 2.*model.*role"):
+                summarize_study(pair)
+
+    def test_seed_specific_names_and_late_conflict(self):
+        first = self.run_metrics(1)
+        second = self.run_metrics(2, names=("start-2", "candidate-2", "ref-2"))
+        self.assertEqual(len(summarize_study([first, second])["runs"]), 2)
+        third = self.run_metrics(3, names=("start-3", "retrained", "ref-3"))
+        with self.assertRaisesRegex(ValueError, r"run 3.*retrained.*reference.*candidate"):
+            summarize_study([first, second, third])
 
     def test_chart_shows_a_signed_scale_with_units(self):
         study = summarize_study([self.run_metrics(2), self.run_metrics(5)])
