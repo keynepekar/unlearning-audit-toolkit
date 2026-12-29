@@ -11,7 +11,7 @@ Provide a UTF-8 CSV with `sample_id,cohort,model,loss` as its header. For each m
 | `calibration` | Optional second set of non-members used to set thresholds before looking at the audit cohorts. |
 | `utility` | Optional separate evaluation set for measuring mean loss. |
 
-Use distinct IDs across cohorts. The exporter must establish training-set membership, split independence and the absence of duplicates with different IDs. The validator checks the declarations and alignment in the submitted files.
+Use distinct IDs across cohorts. The exporter must establish training-set membership, split independence and the absence of duplicates with different IDs. The validator checks the declarations and alignment in the submitted files. For raw images, the optional [image overlap check](image-overlap.md) counts repeated pixels and conflicting labels before scoring.
 
 ## Manifest
 
