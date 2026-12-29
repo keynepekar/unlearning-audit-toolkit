@@ -19,6 +19,7 @@ def summarize_study(documents: Iterable[object]) -> dict:
     """Summarize run estimates and their spread, without pooling example-level CIs."""
     runs = {}
     baseline = None
+    model_roles = {}
     for index, document in enumerate(documents, start=1):
         result, manifest = validate_metrics(document)
         if "fingerprints" not in result:
@@ -50,6 +51,14 @@ def summarize_study(documents: Iterable[object]) -> dict:
             different = [field for field in contract if baseline[field] != contract[field]]
             if different:
                 raise ValueError(f"run {index} differs in " + ", ".join(different))
+        # Check every earlier run, even if checkpoints have seed-specific names.
+        for role, name in manifest.models.items():
+            previous = model_roles.setdefault(name, role)
+            if previous != role:
+                raise ValueError(
+                    f"run {index} reuses model {name!r} in a different role "
+                    f"({previous} in an earlier run, {role} here)"
+                )
         runs[seed] = {
             "training_seed": seed,
             "auc": {role: result["models"][role]["auc"] for role in ROLES},
